@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>AR Track Racer</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:rgba(14,19,30,.72); --line:rgba(255,255,255,.14);
+    --text:#f3f6fb; --muted:#9aa6b8; --accent:#35d0ff; --gas:#2fd27a; --brake:#ff4d5e; --warn:#ffb020;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{position:fixed;inset:0;z-index:0;display:block}
+  [hidden]{display:none!important}
+  #overlay{position:fixed;inset:0;z-index:1}
+  button{font:inherit;color:inherit;border:0;cursor:pointer}
+
+  /* Landing */
+  #landing{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    padding:24px 16px;text-align:center;
+    background:radial-gradient(120% 80% at 50% 0%,#1b2a48 0%,#0b0f17 60%)}
+  .flag{width:64px;height:64px;border-radius:18px;margin-bottom:18px;
+    background:conic-gradient(#fff 0 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/16px 16px;
+    box-shadow:0 10px 40px rgba(53,208,255,.25),0 0 0 2px rgba(255,255,255,.2)}
+  #landing h1{margin:0 0 8px;font-size:34px;letter-spacing:-.02em}
+  #landing h1 span{color:var(--accent)}
+  #landing p.lead{margin:0 0 26px;color:var(--muted);max-width:340px}
+  .btn{display:block;width:100%;max-width:320px;padding:16px 20px;border-radius:16px;font-weight:700;font-size:17px;margin:6px auto}
+  .btn.primary{background:var(--accent);color:#04121a;box-shadow:0 8px 28px rgba(53,208,255,.35)}
+  .btn.primary:disabled{background:#2a3446;color:#6f7b8e;box-shadow:none}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .note{color:var(--warn);font-size:13px;min-height:18px;max-width:330px;margin:10px auto 0}
+  ol.how{text-align:left;color:var(--muted);font-size:14px;max-width:320px;margin:22px auto 0;padding-left:20px}
+  ol.how li{margin:4px 0}
+
+  /* HUD */
+  #hud{position:absolute;inset:0;pointer-events:none}
+  #hud button,#hud .ctl{pointer-events:auto}
+  .top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;
+    display:flex;gap:8px;align-items:flex-start}
+  #status{flex:1;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:14px;transition:opacity .4s}
+  .chips{display:flex;flex-direction:column;gap:6px}
+  .chip{font-size:11px;font-weight:700;letter-spacing:.04em;padding:5px 8px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .chip i{width:8px;height:8px;border-radius:50%;background:var(--gas);display:inline-block}
+  .chip.bad i{background:var(--brake)}
+  .icon{width:40px;height:40px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:16px}
+
+  #stats{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 70px);display:flex;gap:6px}
+  #stats div{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px;text-align:center}
+  #stats small{display:block;font-size:10px;color:var(--muted);letter-spacing:.08em;font-weight:700}
+  #stats b{font-size:18px;font-variant-numeric:tabular-nums}
+
+  #center{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:96px;font-weight:900;
+    text-shadow:0 6px 30px rgba(0,0,0,.6);transition:opacity .3s,transform .3s;opacity:0}
+  #center.show{opacity:1;transform:scale(1.05)}
+  #toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 130px);transform:translateX(-50%);
+    background:rgba(10,14,22,.85);border:1px solid var(--line);padding:8px 14px;border-radius:999px;
+    font-weight:700;font-size:14px;opacity:0;transition:opacity .3s;white-space:nowrap}
+  #toast.show{opacity:1}
+  #lost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,77,94,.9);
+    padding:12px 16px;border-radius:14px;font-weight:700;text-align:center;max-width:80%}
+
+  footer{position:absolute;left:0;right:0;bottom:0;padding:0 14px calc(env(safe-area-inset-bottom) + 18px)}
+  #traceCtl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+  #traceCtl .side{display:flex;flex-direction:column;gap:8px}
+  #traceCtl .side.r{align-items:flex-end}
+  .sbtn{padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-weight:700;font-size:14px;min-width:84px}
+  .sbtn.primary{background:var(--accent);color:#04121a;border-color:transparent}
+  .sbtn:disabled{opacity:.45}
+  #btnTrace{width:104px;height:104px;border-radius:50%;background:rgba(53,208,255,.18);border:3px solid var(--accent);
+    font-weight:900;font-size:13px;letter-spacing:.06em;line-height:1.2;touch-action:none}
+  #btnTrace.on{background:var(--accent);color:#04121a;transform:scale(1.06)}
+  #ptCount{font-size:12px;color:var(--muted);text-align:center}
+
+  /* Race controls: sizes scale with the screen so 4 buttons always fit (portrait or landscape) */
+  #raceCtl{--b:clamp(54px, min(19vw, 22vh), 92px);--gap:clamp(6px, 2.5vw, 14px);
+    display:flex;flex-direction:column;gap:10px;
+    padding-left:calc(env(safe-area-inset-left) + 12px);padding-right:calc(env(safe-area-inset-right) + 12px)}
+  .tools{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+  .pads{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--gap)}
+  .pad{display:flex;gap:var(--gap);align-items:flex-end}
+  .rbtn{width:var(--b);height:var(--b);flex:0 0 auto;border-radius:calc(var(--b) * .28);background:var(--panel);border:1px solid var(--line);
+    font-weight:900;font-size:clamp(11px, 3.4vw, 15px);letter-spacing:.05em;touch-action:none;
+    display:flex;align-items:center;justify-content:center;transition:transform .08s,background .08s}
+  .rbtn svg{width:42%;height:42%;fill:currentColor}
+  .rbtn.on{background:rgba(255,255,255,.28);transform:scale(.94)}
+  #btnGas{height:calc(var(--b) * 1.35);background:rgba(47,210,122,.22);border-color:var(--gas)}
+  #btnGas.on{background:var(--gas);color:#03170c}
+  #btnBrake{background:rgba(255,77,94,.18);border-color:var(--brake)}
+  #btnBrake.on{background:var(--brake)}
+  .mini{padding:7px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:11px;font-weight:800;letter-spacing:.05em}
+  .mini.on{background:var(--accent);color:#04121a;border-color:transparent}
+  /* landscape: tool chips go up out of the way, pads hug the corners */
+  @media (orientation:landscape) and (max-height:500px){
+    #raceCtl .tools{position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:calc(env(safe-area-inset-right) + 12px);flex-direction:column;align-items:stretch}
+    #stats{right:auto;width:min(420px, 55vw)}
+  }
+  /* trace screen scales too */
+  #btnTrace{width:clamp(84px, 26vw, 110px);height:clamp(84px, 26vw, 110px)}
+  .sbtn{min-width:0;width:clamp(72px, 22vw, 96px)}
+  /* no Android long-press text menu / callout on any control */
+  #overlay, #overlay *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="overlay">
+  <section id="landing">
+    <div class="flag"></div>
+    <h1>AR Track <span>Racer</span></h1>
+    <p class="lead">Trace a race track around your room with your phone, then drive it in augmented reality.</p>
+    <button id="btnAR" class="btn primary">Start AR</button>
+    <button id="btnPreview" class="btn ghost">Preview without AR</button>
+    <p id="support" class="note"></p>
+    <ol class="how">
+      <li>Point the camera at the floor until the ring appears</li>
+      <li>Hold <b>TRACE</b> and walk the phone along your track loop</li>
+      <li>Tap <b>Build</b>, then hold <b>GAS</b> to race</li>
+    </ol>
+  </section>
+
+  <section id="hud" hidden>
+    <header class="top ctl">
+      <div id="status"></div>
+      <div class="chips">
+        <span id="chipTrack" class="chip"><i></i>TRACKING</span>
+        <span id="chipAnchor" class="chip" hidden><i></i>ANCHORED</span>
+      </div>
+      <button id="btnExit" class="icon" aria-label="Exit">✕</button>
+    </header>
+
+    <div id="stats" hidden>
+      <div><small>LAP</small><b id="sLap">1</b></div>
+      <div><small>TIME</small><b id="sTime">0.00</b></div>
+      <div><small>BEST</small><b id="sBest">–</b></div>
+      <div><small>KM/H</small><b id="sSpeed">0</b></div>
+    </div>
+
+    <div id="center"></div>
+    <div id="toast"></div>
+    <div id="lost" hidden>Tracking lost<br><small>Point at the floor &amp; move slowly</small></div>
+
+    <footer id="traceCtl" class="ctl" hidden>
+      <div class="side">
+        <button id="btnUndo" class="sbtn">Undo</button>
+        <button id="btnClear" class="sbtn">Clear</button>
+      </div>
+      <div>
+        <button id="btnTrace">HOLD<br>TO<br>TRACE</button>
+        <div id="ptCount">0 points</div>
+      </div>
+      <div class="side r">
+        <button id="btnBuild" class="sbtn primary" disabled>Build ✓</button>
+      </div>
+    </footer>
+
+    <footer id="raceCtl" class="ctl" hidden>
+      <div class="tools">
+        <button id="btnAuto" class="mini">AUTO</button>
+        <button id="btnSound" class="mini on">SOUND</button>
+        <button id="btnCam" class="mini" hidden>CAM</button>
+        <button id="btnRetrace" class="mini">RETRACE</button>
+      </div>
+      <div class="pads">
+        <div class="pad">
+          <button id="btnLeft" class="rbtn" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8 1.5-1.5L10 12l7-6.5z"/></svg></button>
+          <button id="btnRight" class="rbtn" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M8.5 4 17 12l-8.5 8L7 18.5 14 12 7 5.5z"/></svg></button>
+        </div>
+        <div class="pad">
+          <button id="btnBrake" class="rbtn">BRAKE</button>
+          <button id="btnGas" class="rbtn">GAS</button>
+        </div>
+      </div>
+    </footer>
+  </section>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+
+/* ---------------------------------------------------------- renderer */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 60);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 0.7));
+
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------------------------------------------------------- state */
+const MIN_SPACING = 0.07, MAXP = 800;
+let mode = 'landing', isAR = false, xrSession = null, refSpace = null, hitSource = null;
+let hitValid = false, trackingOK = true, pointSource = null, floorY = null, scanStart = 0, scanHinted = false;
+const hitPos = new THREE.Vector3();
+let tracePts = [], tracing = false, pendingBuild = false, anchor = null;
+let T = null;                      // current track
+let raceState = 'idle', stateT = 0;
+const input = { gas: false, brake: false, left: false, right: false };
+const car = {};
+function resetCar() {
+  Object.assign(car, { s: 0, speed: 0, offset: 0, target: 0, yaw: null, vyaw: 0, roll: 0, pitch: 0,
+    lap: 0, lapStart: 0, best: null, auto: car.auto || false });
+}
+resetCar();
+
+/* ---------------------------------------------------------- textures */
+function canvasTex(w, h, draw, repeat = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const roadTex = canvasTex(256, 512, (g, w, h) => {
+  g.fillStyle = '#2a2d33'; g.fillRect(0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 26; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  g.fillStyle = '#eef1f5'; g.fillRect(10, 0, 9, h); g.fillRect(w - 19, 0, 9, h);
+  g.fillStyle = '#ffd24a'; g.fillRect(w / 2 - 5, 0, 10, h / 2);
+});
+const curbTex = canvasTex(32, 64, (g, w, h) => {
+  g.fillStyle = '#e8352b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f5f5f5'; g.fillRect(0, h / 2, w, h / 2);
+});
+const checkerTex = canvasTex(256, 64, (g, w, h) => {
+  const s = 32;
+  for (let y = 0; y < h / s; y++) for (let x = 0; x < w / s; x++) {
+    g.fillStyle = (x + y) % 2 ? '#111' : '#fafafa'; g.fillRect(x * s, y * s, s, s);
+  }
+}, false);
+const bannerTex = canvasTex(512, 96, (g, w, h) => {
+  const s = 16;
+  for (let y = 0; y < h / s; y++) for (let x = 0; x < w / s; x++) {
+    if (y > 0 && y < h / s - 1) continue;
+    g.fillStyle = (x + y) % 2 ? '#111' : '#fafafa'; g.fillRect(x * s, y * s, s, s);
+  }
+  g.fillStyle = '#d61f2c'; g.fillRect(0, s, w, h - 2 * s);
+  g.fillStyle = '#fff'; g.font = '900 44px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('START · FINISH', w / 2, h / 2 + 2);
+}, false);
+
+const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: .85, metalness: 0 });
+const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: .6 });
+
+/* ---------------------------------------------------------- reticle + trace visuals */
+const reticle = new THREE.Group();
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthWrite: false });
+const ring = new THREE.Mesh(new THREE.RingGeometry(.055, .07, 48).rotateX(-Math.PI / 2), ringMat);
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(.08, .085, 48).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: .6, depthWrite: false }));
+const dotC = new THREE.Mesh(new THREE.CircleGeometry(.012, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35d0ff }));
+reticle.add(ring, ring2, dotC);
+reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+
+const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.014, 12, 8), new THREE.MeshBasicMaterial({ color: 0x35d0ff }), MAXP);
+dots.count = 0; dots.frustumCulled = false; scene.add(dots);
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((MAXP + 3) * 3), 3));
+const traceLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x9fe9ff }));
+traceLine.frustumCulled = false; scene.add(traceLine);
+const _m = new THREE.Matrix4();
+function updateTraceVisual() {
+  dots.count = tracePts.length;
+  tracePts.forEach((p, i) => { _m.makeTranslation(p.x, p.y + .004, p.z); dots.setMatrixAt(i, _m); });
+  dots.instanceMatrix.needsUpdate = true;
+  const a = lineGeo.attributes.position.array; let n = 0;
+  const push = p => { a[n++] = p.x; a[n++] = p.y + .004; a[n++] = p.z; };
+  tracePts.forEach(push);
+  if (tracePts.length && hitValid) push(hitPos);
+  if (tracePts.length >= 3) push(tracePts[0]);
+  lineGeo.setDrawRange(0, n / 3); lineGeo.attributes.position.needsUpdate = true;
+}
+function addPoint(p, minGap) {
+  if (tracePts.length >= MAXP) return;
+  const last = tracePts[tracePts.length - 1];
+  if (!last || last.distanceTo(p) > minGap) { tracePts.push(p.clone()); if (navigator.vibrate && !tracing) navigator.vibrate(12); }
+}
+function pathLength(pts) { let l = 0; for (let i = 1; i < pts.length; i++) l += pts[i].distanceTo(pts[i - 1]); return l; }
+
+/* ---------------------------------------------------------- track root (follows the AR anchor) */
+const trackRoot = new THREE.Group(); trackRoot.matrixAutoUpdate = false; scene.add(trackRoot);
+
+function makeCar() {
+  const g = new THREE.Group(), wheels = [];
+  const paint = new THREE.MeshStandardMaterial({ color: 0xe11d2a, metalness: .5, roughness: .28 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .55 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2836, metalness: .7, roughness: .08 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4 });
+  const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 2 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 1.6 });
+  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  add(new THREE.BoxGeometry(.46, .12, 1), paint, 0, .17, 0);                 // body
+  add(new THREE.BoxGeometry(.44, .05, .34), paint, 0, .245, .28);            // hood bulge
+  add(new THREE.BoxGeometry(.36, .12, .42), glass, 0, .29, -.06);            // cabin
+  add(new THREE.BoxGeometry(.3, .02, .36), paint, 0, .355, -.06);            // roof
+  add(new THREE.BoxGeometry(.07, .004, 1.001), white, -.07, .232, 0);        // racing stripes
+  add(new THREE.BoxGeometry(.07, .004, 1.001), white, .07, .232, 0);
+  add(new THREE.BoxGeometry(.52, .025, .12), dark, 0, .35, -.45);            // spoiler
+  add(new THREE.BoxGeometry(.03, .1, .05), dark, -.16, .28, -.45);
+  add(new THREE.BoxGeometry(.03, .1, .05), dark, .16, .28, -.45);
+  add(new THREE.BoxGeometry(.48, .05, .06), dark, 0, .12, .5);               // front splitter
+  add(new THREE.BoxGeometry(.1, .035, .02), head, -.15, .19, .505);
+  add(new THREE.BoxGeometry(.1, .035, .02), head, .15, .19, .505);
+  add(new THREE.BoxGeometry(.1, .035, .02), tail, -.15, .2, -.505);
+  add(new THREE.BoxGeometry(.1, .035, .02), tail, .15, .2, -.505);
+  const tire = new THREE.CylinderGeometry(.11, .11, .09, 20).rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(.06, .06, .094, 14).rotateZ(Math.PI / 2);
+  const spoke = new THREE.BoxGeometry(.096, .1, .02);
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: .9, roughness: .25 });
+  for (const [x, z] of [[-.25, .31], [.25, .31], [-.25, -.31], [.25, -.31]]) {
+    const w = new THREE.Group(); w.position.set(x, .11, z); g.add(w);
+    add(tire, dark, 0, 0, 0, w); add(rim, rimMat, 0, 0, 0, w); add(spoke, dark, 0, 0, 0, w);
+    wheels.push(w);
+  }
+  return { model: g, wheels };
+}
+
+function clearTrack() {
+  if (!T) return;
+  trackRoot.remove(T.content);
+  T.content.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  T = null;
+}
+
+/* ---- path cleanup helpers ---- */
+const SPACING = .06;
+const LAYER = 4e-5;   // metres of lift per metre of track (≈0.4 mm over a 10 m loop)
+function resample(pts, spacing = SPACING) {
+  const c = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  const sp = c.getSpacedPoints(Math.max(24, Math.round(c.getLength() / spacing))); sp.pop();
+  return sp;
+}
+function smoothPass(sp, k = .5) {
+  const n = sp.length;
+  return sp.map((p, i) => {
+    const a = sp[(i - 1 + n) % n], b = sp[(i + 1) % n];
+    return new THREE.Vector3(p.x + ((a.x + b.x) / 2 - p.x) * k, 0, p.z + ((a.z + b.z) / 2 - p.z) * k);
+  });
+}
+// turning radius through 3 points, measured over a wider window so tiny jitter doesn't count
+function radiusAt(sp, i, win) {
+  const n = sp.length, a = sp[(i - win + n) % n], p = sp[i], b = sp[(i + win) % n];
+  const ab = Math.hypot(b.x - a.x, b.z - a.z), ap = Math.hypot(p.x - a.x, p.z - a.z), pb = Math.hypot(b.x - p.x, b.z - p.z);
+  const cross = Math.abs((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x));
+  return cross < 1e-9 ? Infinity : (ab * ap * pb) / (2 * cross);
+}
+// remove the "hook" where the user's trace overshoots / misses the start point
+function closeLoop(pts) {
+  const n = pts.length;
+  if (n < 10) return pts;
+  // cut the tail at the point that comes closest to the start
+  let best = n - 1, bd = Infinity;
+  for (let i = Math.floor(n * .6); i < n; i++) { const d = pts[i].distanceTo(pts[0]); if (d < bd) { bd = d; best = i; } }
+  pts = pts.slice(0, best + 1);
+  // cut a messy beginning the same way (first points closest to the new end)
+  const m = pts.length, end = pts[m - 1];
+  let first = 0, fd = pts[0].distanceTo(end);
+  for (let i = 1; i < Math.floor(m * .15); i++) { const d = pts[i].distanceTo(end); if (d < fd) { fd = d; first = i; } }
+  return pts.slice(first);
+}
+/* ---- corner-correct road edges ----
+   The traced shape is kept as-is (sharp corners included). Each road edge is an offset of the
+   centre line; on the INSIDE of a corner tighter than the road is wide, that offset line would
+   loop backwards and fold the road over itself. We find each such loop and collapse it to the
+   point where the edge crosses itself -> a crisp apex, exactly like the inside of a real hairpin. */
+function segInt(a, b, c, d) {
+  const r1x = b.x - a.x, r1z = b.z - a.z, r2x = d.x - c.x, r2z = d.z - c.z;
+  const den = r1x * r2z - r1z * r2x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * r2z - (c.z - a.z) * r2x) / den, u = ((c.x - a.x) * r1z - (c.z - a.z) * r1x) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: a.x + r1x * t, z: a.z + r1z * t } : null;
+}
+function edgeLine(frames, off) {
+  const n = frames.length;
+  const E = frames.map(f => ({ x: f.p.x + f.r.x * off, z: f.p.z + f.r.z * off }));
+  // A correct edge point sits exactly |off| from the centre line. A point that is closer than that
+  // to a NEARBY part of the centre line is inside a fold (works even when two tight corners merge).
+  const ds = frames[1].s - frames[0].s, W = Math.ceil((2.5 * Math.abs(off) + .05) / ds), lim = Math.abs(off) * .97;
+  const bad = new Uint8Array(n);
+  for (let j = 0; j < n; j++) {
+    for (let q = Math.max(0, j - W); q <= Math.min(n - 1, j + W); q++) {
+      const c = frames[q].p;
+      if ((E[j].x - c.x) ** 2 + (E[j].z - c.z) ** 2 < lim * lim) { bad[j] = 1; break; }
+    }
+    if (j < n - 1 && (E[j + 1].x - E[j].x) * frames[j].t.x + (E[j + 1].z - E[j].z) * frames[j].t.z < 0) bad[j] = bad[j + 1] = 1;
+  }
+  let i = 0;
+  while (i < n - 1) {
+    if (!bad[i]) { i++; continue; }
+    const a = i; while (i < n - 1 && bad[i]) i++; const b = i;     // points a..b are inside a fold
+    let X = null, k0 = a, m0 = b;
+    for (let grow = 0; grow < 160 && !X; grow++) {
+      for (let ka = 0; ka <= grow && !X; ka++) {
+        const k = a - ka, m = b + (grow - ka);
+        if (k < 1 || m > n - 2) continue;
+        X = segInt(E[k - 1], E[k], E[m], E[m + 1]);
+        if (X) { k0 = k; m0 = m; }
+      }
+    }
+    if (!X) X = { x: (E[a].x + E[b].x) / 2, z: (E[a].z + E[b].z) / 2 };
+    for (let j = k0; j <= m0; j++) { E[j].x = X.x; E[j].z = X.z; }
+    i = Math.max(i, m0 + 1);
+  }
+  return E;
+}
+function strip(frames, EA, EB, y, vScale) {
+  const pos = [], uv = [], idx = [];
+  frames.forEach((f, i) => {
+    const yy = y + f.s * LAYER;   // later track sections sit a hair higher, so overlaps draw cleanly
+    pos.push(EA[i].x, yy, EA[i].z, EB[i].x, yy, EB[i].z);
+    uv.push(0, f.s * vScale, 1, f.s * vScale);
+    if (i < frames.length - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// start/finish line goes on the straightest part of the loop, never on a corner
+function rotateToStraightest(sp) {
+  const n = sp.length, win = Math.max(2, Math.round(.15 / SPACING));
+  // distance (in points) from each point to the nearest real corner, looking both ways
+  const curvy = sp.map((_, i) => radiusAt(sp, i, win) < .8);
+  if (!curvy.some(Boolean)) return sp;
+  const dist = new Array(n).fill(Infinity);
+  let d = Infinity;                                 // sweep twice around the loop each way (handles wrap-around)
+  for (let k = 0; k < 2 * n; k++) { const i = k % n; d = curvy[i] ? 0 : d + 1; dist[i] = Math.min(dist[i], d); }
+  d = Infinity;
+  for (let k = 2 * n - 1; k >= 0; k--) { const i = k % n; d = curvy[i] ? 0 : d + 1; dist[i] = Math.min(dist[i], d); }
+  let best = 0;
+  for (let i = 1; i < n; i++) if (dist[i] > dist[best]) best = i;   // = middle of the longest straight
+  return sp.slice(best).concat(sp.slice(0, best));
+}
+
+function buildTrack(raw) {
+  // 1. clean the traced path (all points on y = 0, local space). Only hand-jitter is smoothed:
+  //    the shape you traced (sharp corners, hairpins, chicanes) is kept.
+  let pts = [];
+  for (const p of raw) if (!pts.length || p.distanceTo(pts[pts.length - 1]) > .03) pts.push(p.clone());
+  pts = closeLoop(pts);
+  if (pts.length > 4 && pts[0].distanceTo(pts[pts.length - 1]) < .05) pts.pop();
+  if (pts.length < 3) return false;
+  let sp = resample(pts);
+  for (let it = 0; it < 2; it++) sp = smoothPass(sp);
+  sp = rotateToStraightest(sp);
+
+  // 2. scale everything to the size of the loop (table ~ small, room ~ big)
+  const curve = new THREE.CatmullRomCurve3(sp, true, 'centripetal');
+  const L = curve.getLength();
+  const S = THREE.MathUtils.clamp(L / 9, .25, 1);
+  const w = .5 * S, cw = .07 * S, carLen = .32 * S;
+
+  // 3. frames along the curve (+ signed curvature, used to keep the car inside tight corners)
+  const N = Math.min(4000, Math.max(300, Math.ceil(L / .015)));
+  const P = curve.getSpacedPoints(N);
+  const box = new THREE.Box3();
+  const frames = P.map((p, i) => {
+    const t = curve.getTangentAt(Math.min(i / N, 1)); t.y = 0; t.normalize();
+    box.expandByPoint(p);
+    return { p, t, r: new THREE.Vector3(-t.z, 0, t.x), s: i / N * L, k: 0 };
+  });
+  const ds = L / N, kw = 3;
+  for (let i = 0; i <= N; i++) {
+    const a = frames[(i - kw + N) % N].t, b = frames[(i + kw) % N].t;
+    let d = Math.atan2(b.x, b.z) - Math.atan2(a.x, a.z); d = Math.atan2(Math.sin(d), Math.cos(d));
+    frames[i].k = d / (2 * kw * ds);           // >0 = turning left
+  }
+
+  // 4. road + curbs from corner-correct edge lines
+  const eLo = edgeLine(frames, -w / 2 - cw), eL = edgeLine(frames, -w / 2), eR = edgeLine(frames, w / 2), eRo = edgeLine(frames, w / 2 + cw);
+  // keep the lines in order across the road (outer curb line never crosses inside the inner one)
+  const lat = (E, f) => (E.x - f.p.x) * f.r.x + (E.z - f.p.z) * f.r.z;
+  frames.forEach((f, i) => {
+    if (lat(eLo[i], f) > lat(eL[i], f)) eLo[i] = { ...eL[i] };
+    if (lat(eRo[i], f) < lat(eR[i], f)) eRo[i] = { ...eR[i] };
+    if (lat(eL[i], f) > lat(eR[i], f)) { const m = { x: (eL[i].x + eR[i].x) / 2, z: (eL[i].z + eR[i].z) / 2 }; eL[i] = { ...m }; eR[i] = { ...m }; }
+  });
+  const content = new THREE.Group(); trackRoot.add(content);
+  const road = new THREE.Mesh(strip(frames, eL, eR, .0022, 1 / (w * 2)), roadMat);
+  const curbL = new THREE.Mesh(strip(frames, eLo, eL, .0018, 1 / (cw * 3)), curbMat);
+  const curbR = new THREE.Mesh(strip(frames, eR, eRo, .0018, 1 / (cw * 3)), curbMat);
+  for (const m of [road, curbL, curbR]) { m.receiveShadow = true; m.geometry.setDrawRange(0, 0); content.add(m); }
+
+  // shadow catcher (only in AR: lets the car cast a shadow on the real floor)
+  const ext = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 + w + .3 * S;
+  const center = box.getCenter(new THREE.Vector3()); center.y = 0;
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(ext * 2, ext * 2).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: .32 }));
+  catcher.position.copy(center); catcher.position.y = .0005; catcher.receiveShadow = true; catcher.visible = isAR;
+  content.add(catcher);
+
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(center.x + ext * .5, ext * 1.6, center.z + ext * .35);
+  sun.target.position.copy(center);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: .01, far: ext * 5 });
+  sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -.0004; sun.shadow.normalBias = .01 * S;
+  content.add(sun, sun.target);
+
+  // props: start line, gate, cones
+  const props = [];
+  const f0 = frames[0], yaw0 = Math.atan2(f0.t.x, f0.t.z);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(w, w * .16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: checkerTex, roughness: .7 }));
+  line.position.set(f0.p.x, .0027 + L * LAYER, f0.p.z); line.rotation.y = yaw0; line.receiveShadow = true;
+  content.add(line); props.push(line);
+
+  const gate = new THREE.Group(); gate.position.copy(f0.p); gate.rotation.y = yaw0;
+  const gw = w + 2 * cw + .05 * S, gh = .42 * S;
+  const postMat = new THREE.MeshStandardMaterial({ color: 0xf1f3f6, metalness: .3, roughness: .4 });
+  for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.025 * S, gh, .025 * S), postMat); post.position.set(sx * gw / 2, gh / 2, 0); post.castShadow = true; gate.add(post); }
+  const bMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: .6 });
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(gw + .03 * S, .085 * S, .01 * S), [postMat, postMat, postMat, postMat, bMat, bMat]);
+  banner.position.y = gh; banner.castShadow = true; gate.add(banner);
+  content.add(gate); props.push(gate);
+
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: .5 });
+  const coneGeo = new THREE.ConeGeometry(.022 * S, .065 * S, 14).translate(0, .0325 * S, 0);
+  const baseGeo = new THREE.BoxGeometry(.05 * S, .006 * S, .05 * S).translate(0, .003 * S, 0);
+  const nCones = Math.max(6, Math.round(L / (.9 * S)));
+  const clear = w / 2 + cw + .035 * S;
+  for (let k = 1; k < nCones; k++) {
+    const i = Math.round(k / nCones * N), f = frames[i];
+    if (f.s < .6 * S || L - f.s < .4 * S) continue;
+    const side = k % 2 ? 1 : -1;
+    const pos = f.p.clone().addScaledVector(f.r, side * (clear + .02 * S));
+    let ok = true;
+    for (let j = 0; j < N; j += 4) if (frames[j].p.distanceTo(pos) < clear) { ok = false; break; }
+    if (!ok) continue;
+    const cone = new THREE.Group(); cone.position.copy(pos);
+    const c = new THREE.Mesh(coneGeo, coneMat), b = new THREE.Mesh(baseGeo, coneMat);
+    c.castShadow = b.castShadow = true; cone.add(c, b);
+    content.add(cone); props.push(cone);
+  }
+  props.forEach(o => o.scale.setScalar(.001));
+
+  // car
+  const carRoot = new THREE.Group(); content.add(carRoot);
+  const { model, wheels } = makeCar(); model.scale.setScalar(carLen); carRoot.add(model);
+  carRoot.visible = false;
+
+  T = { curve, L, S, w, carLen, frames, content, road, curbL, curbR, props, carRoot, model, wheels,
+        maxSpeed: 2.2 * S, laneMax: w / 2 - carLen * .26 - .015 * S, center, ext };
+  resetCar(); car.s = L - carLen * .7;
+  raceState = 'reveal'; stateT = 0;
+  return true;
+}
+
+/* ---------------------------------------------------------- race logic */
+const _p = new THREE.Vector3(), _t = new THREE.Vector3(), _t2 = new THREE.Vector3();
+const easeBack = k => { const c = 1.7; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function placeCar(dt, drop = 0) {
+  const u = (car.s % T.L) / T.L;
+  T.curve.getPointAt(u, _p); T.curve.getTangentAt(u, _t); _t.y = 0; _t.normalize();
+  // in a corner tighter than the lane, don't let the car cut inside the apex
+  const kc = T.frames[Math.round(u * (T.frames.length - 1))].k;
+  let off = car.offset;
+  if (Math.abs(kc) > 1e-3) {
+    const lim = .8 / Math.abs(kc);
+    if (kc > 0 && off < -lim) off = -lim;        // left-hander: inside is the left (negative) side
+    if (kc < 0 && off > lim) off = lim;          // right-hander: inside is the right side
+  }
+  T.carRoot.position.set(_p.x - _t.z * off, .0024 + car.s % T.L * LAYER + drop, _p.z + _t.x * off);
+  const yaw = Math.atan2(_t.x, _t.z);
+  if (car.yaw === null) { car.yaw = yaw; car.vyaw = yaw; }
+  let dy = yaw - car.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  const yawRate = dt > 0 ? dy / dt : 0; car.yaw = yaw;
+  // body swings into sharp corners instead of snapping (reads like a little drift)
+  let dv = yaw - car.vyaw; dv = Math.atan2(Math.sin(dv), Math.cos(dv));
+  car.vyaw += dv * Math.min(1, dt * 14);
+  T.carRoot.rotation.y = car.vyaw;
+  const k = car.speed / T.maxSpeed;
+  car.roll += (THREE.MathUtils.clamp(yawRate * .05 * k, -.12, .12) - car.roll) * Math.min(1, dt * 6);
+  T.model.rotation.z = car.roll;
+  T.model.rotation.x = car.pitch;
+  for (const w of T.wheels) w.rotation.x += car.speed * dt / (.11 * T.carLen);
+}
+
+function updateRace(dt, now) {
+  if (!T) return;
+  stateT += dt;
+  if (raceState === 'reveal') {
+    const k = Math.min(1, stateT / 1.6), e = 1 - Math.pow(1 - k, 3);
+    for (const m of [T.road, T.curbL, T.curbR]) m.geometry.setDrawRange(0, Math.floor(m.geometry.index.count * e / 6) * 6);
+    T.props.forEach((o, i) => { const kk = THREE.MathUtils.clamp((k - .35 - i / T.props.length * .4) / .25, 0, 1); o.scale.setScalar(Math.max(.001, easeBack(kk))); });
+    if (k > .75) { T.carRoot.visible = true; const d = 1 - (k - .75) / .25; placeCar(0, d * d * .35 * T.S); }
+    if (k >= 1) { raceState = 'count'; stateT = 0; placeCar(0); }
+    return;
+  }
+  if (raceState === 'count') {
+    const n = 3 - Math.floor(stateT);
+    showCenter(n > 0 ? String(n) : 'GO!');
+    if (stateT >= 3) { raceState = 'go'; stateT = 0; setTimeout(() => showCenter(''), 700); if (navigator.vibrate) navigator.vibrate(60); }
+    placeCar(dt);
+    return;
+  }
+  // driving
+  const max = T.maxSpeed; let accel;
+  if (car.auto) {
+    const ahead = ((car.s + T.carLen * 5) % T.L) / T.L;
+    T.curve.getTangentAt((car.s % T.L) / T.L, _t); T.curve.getTangentAt(ahead, _t2);
+    const sharp = THREE.MathUtils.clamp((_t.dot(_t2) - .2) / .8, 0, 1);
+    const target = max * (.42 + .5 * sharp);
+    accel = (target - car.speed) * 2.5;
+  } else if (input.gas) accel = max * .85;
+  else if (input.brake) accel = -max * 1.8;
+  else accel = -max * .3;
+  car.speed = THREE.MathUtils.clamp(car.speed + accel * dt, 0, max);
+  car.pitch += (THREE.MathUtils.clamp(-accel / max * .04, -.05, .06) - car.pitch) * Math.min(1, dt * 5);
+
+  const lane = T.laneMax * 2.2 * dt;
+  if (input.left) car.target -= lane;
+  if (input.right) car.target += lane;
+  car.target = THREE.MathUtils.clamp(car.target, -T.laneMax, T.laneMax);
+  if (car.auto && !input.left && !input.right) car.target *= Math.pow(.4, dt);
+  car.offset += (car.target - car.offset) * Math.min(1, dt * 7);
+
+  car.s += car.speed * dt;
+  if (car.s >= T.L) {
+    car.s -= T.L;
+    if (car.lap === 0) { car.lap = 1; car.lapStart = now; }
+    else {
+      const lt = now - car.lapStart, isBest = car.best === null || lt < car.best;
+      if (isBest) car.best = lt;
+      toast(`Lap ${car.lap}: ${lt.toFixed(2)}s${isBest && car.lap > 1 ? '  ★ NEW BEST' : ''}`);
+      if (navigator.vibrate) navigator.vibrate(isBest ? [40, 40, 40] : 40);
+      car.lap++; car.lapStart = now;
+    }
+  }
+  placeCar(dt);
+}
+
+/* ---------------------------------------------------------- audio (synth engine) */
+let audio = null, soundOn = true;
+function initAudio() {
+  if (audio) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(ctx.destination); o1.start(); o2.start();
+    audio = { ctx, o1, o2, f, g };
+  } catch (e) { /* no audio */ }
+}
+// never keep the engine running when the page isn't on screen (background tab, phone locked, app switched)
+function syncAudioToVisibility() {
+  if (!audio) return;
+  if (document.hidden) audio.ctx.suspend(); else audio.ctx.resume();
+}
+document.addEventListener('visibilitychange', syncAudioToVisibility);
+addEventListener('pagehide', () => { if (audio) audio.ctx.suspend(); });
+
+function updateAudio() {
+  if (!audio) return;
+  const k = T ? car.speed / T.maxSpeed : 0, t = audio.ctx.currentTime;
+  const active = soundOn && mode === 'race' && T && raceState !== 'reveal';
+  audio.o1.frequency.setTargetAtTime(48 + k * 170, t, .06);
+  audio.o2.frequency.setTargetAtTime(24 + k * 85, t, .06);
+  audio.f.frequency.setTargetAtTime(380 + k * 1400, t, .08);
+  audio.g.gain.setTargetAtTime(active ? .025 + k * .05 : 0, t, .1);
+}
+
+/* ---------------------------------------------------------- UI */
+const statusEl = $('status');
+let statusTimer = 0;
+function setStatus(txt, fadeAfter = 0) {
+  statusEl.textContent = txt; statusEl.style.opacity = 1; clearTimeout(statusTimer);
+  if (fadeAfter) statusTimer = setTimeout(() => statusEl.style.opacity = 0, fadeAfter);
+}
+function showCenter(t) { const c = $('center'); if (c.textContent !== t) c.textContent = t; c.classList.toggle('show', !!t); }
+let toastTimer = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
+function setTrackingChip(ok) {
+  if (ok === trackingOK) return; trackingOK = ok;
+  $('chipTrack').classList.toggle('bad', !ok);
+  $('chipTrack').lastChild.textContent = ok ? 'TRACKING' : 'LOST';
+  $('lost').hidden = ok || !isAR;
+}
+const fmt = s => s.toFixed(2);
+
+function enterMode(m) {
+  mode = m;
+  $('landing').hidden = m !== 'landing';
+  $('hud').hidden = m === 'landing';
+  $('traceCtl').hidden = m !== 'trace';
+  $('raceCtl').hidden = m !== 'race';
+  $('stats').hidden = m !== 'race';
+  dots.visible = traceLine.visible = m === 'trace';
+  if (m !== 'scan' && m !== 'trace') reticle.visible = false;
+  if (m === 'scan') setStatus('Point the camera at the floor and move the phone slowly from side to side…');
+  if (m === 'trace') setStatus('Hold TRACE and walk the phone along your track (or tap the screen to drop points). Come back near the start to close the loop.');
+  if (m === 'race') setStatus(car.auto ? 'Auto-drive on — walk around and watch.' : 'Hold GAS to drive · arrows change lane · AUTO to self-drive', 5000);
+}
+
+function hold(el, key) {
+  const on = e => { e.preventDefault(); input[key] = true; el.classList.add('on'); };
+  const off = () => { input[key] = false; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', on);
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, off);
+}
+hold($('btnGas'), 'gas'); hold($('btnBrake'), 'brake'); hold($('btnLeft'), 'left'); hold($('btnRight'), 'right');
+
+const bt = $('btnTrace');
+bt.addEventListener('pointerdown', e => { e.preventDefault(); tracing = true; bt.classList.add('on'); if (navigator.vibrate) navigator.vibrate(20); });
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) bt.addEventListener(t, () => { tracing = false; bt.classList.remove('on'); });
+$('btnUndo').onclick = () => { tracePts.splice(Math.max(0, tracePts.length - 8), 8); };
+$('btnClear').onclick = () => { tracePts = []; };
+$('btnBuild').onclick = () => { if (tracePts.length >= 4) pendingBuild = true; };
+$('btnAuto').onclick = () => { car.auto = !car.auto; $('btnAuto').classList.toggle('on', car.auto); toast(car.auto ? 'Auto-drive ON' : 'Auto-drive OFF'); };
+$('btnSound').onclick = () => { soundOn = !soundOn; $('btnSound').classList.toggle('on', soundOn); };
+$('btnRetrace').onclick = () => {
+  if (anchor && anchor.delete) anchor.delete(); anchor = null; $('chipAnchor').hidden = true;
+  clearTrack(); showCenter('');
+  if (isAR) { tracePts = []; enterMode('trace'); } else { buildPreviewTrack(); }
+};
+$('btnExit').onclick = () => { if (xrSession) xrSession.end(); else location.reload(); };
+// long-press must never open the browser's context / text-selection menu
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => e.preventDefault());
+// keep taps on our buttons from also counting as AR "select" (drop point) taps
+document.querySelectorAll('.ctl').forEach(el => el.addEventListener('beforexrselect', e => e.preventDefault()));
+
+/* ---------------------------------------------------------- AR session */
+const btnAR = $('btnAR'), support = $('support');
+if (!window.isSecureContext) { btnAR.disabled = true; support.textContent = 'AR needs HTTPS (or localhost). Open this page over https://'; }
+else if (!navigator.xr) { btnAR.disabled = true; support.textContent = 'WebXR not available. Use Chrome on an ARCore-supported Android phone.'; }
+else navigator.xr.isSessionSupported('immersive-ar').then(ok => {
+  if (!ok) { btnAR.disabled = true; support.textContent = 'This device/browser does not support AR. Use Chrome on an ARCore Android phone (Google Play Services for AR installed).'; }
+}).catch(() => {});
+
+btnAR.onclick = async () => {
+  initAudio(); if (audio) audio.ctx.resume();
+  try {
+    const session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['dom-overlay', 'anchors', 'local-floor'],
+      domOverlay: { root: $('overlay') }
+    });
+    xrSession = session; isAR = true; scene.background = null;
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    refSpace = renderer.xr.getReferenceSpace();
+    const viewerSpace = await session.requestReferenceSpace('viewer');
+    hitSource = await session.requestHitTestSource({ space: viewerSpace });
+    // feature-point hits arrive much sooner than full planes on plain / low-texture floors
+    try { pointSource = await session.requestHitTestSource({ space: viewerSpace, entityTypes: ['point'] }); } catch (e) { pointSource = null; }
+    scanStart = performance.now();
+    session.addEventListener('select', () => { if (mode === 'trace' && hitValid && trackingOK) addPoint(hitPos, .02); });
+    session.addEventListener('end', () => location.reload());
+    enterMode('scan');
+  } catch (err) {
+    support.textContent = 'Could not start AR: ' + (err && err.message ? err.message : err);
+  }
+};
+
+function xrFrame(frame) {
+  const pose = frame.getViewerPose(refSpace);
+  setTrackingChip(!!pose && !pose.emulatedPosition);
+
+  if (hitSource && pose && (mode === 'scan' || mode === 'trace')) {
+    hitValid = false;
+    const vm = pose.transform.matrix, camY = vm[13];
+    // 1) best: a real detected plane (horizontal, below the phone)
+    for (const r of frame.getHitTestResults(hitSource)) {
+      const hp = r.getPose(refSpace);
+      if (!hp) continue;
+      const m = hp.transform.matrix;
+      if (m[5] > .75 && camY - m[13] > .15) {
+        hitPos.set(m[12], m[13], m[14]);
+        floorY = floorY === null ? m[13] : floorY + (m[13] - floorY) * .15;
+        hitValid = true; break;
+      }
+    }
+    // 2) fast: a feature point on the floor (works before ARCore has finished a whole plane)
+    if (!hitValid && pointSource) {
+      for (const r of frame.getHitTestResults(pointSource)) {
+        const hp = r.getPose(refSpace);
+        if (!hp) continue;
+        const y = hp.transform.matrix[13];
+        if (camY - y > .3 && (floorY === null || Math.abs(y - floorY) < .08)) {
+          hitPos.set(hp.transform.matrix[12], floorY === null ? y : floorY, hp.transform.matrix[14]);
+          if (floorY === null) floorY = y;
+          hitValid = true; break;
+        }
+      }
+    }
+    // 3) fallback once the floor height is known: aim ray vs. the floor plane
+    //    (keeps the ring + tracing smooth when a plain floor momentarily gives no hits)
+    if (!hitValid && floorY !== null) {
+      const fx = -vm[8], fy = -vm[9], fz = -vm[10];
+      if (fy < -.12) {
+        const t = (floorY - camY) / fy;
+        if (t > 0 && t < 6) { hitPos.set(vm[12] + fx * t, floorY, vm[14] + fz * t); hitValid = true; }
+      }
+    }
+    if (hitValid) reticle.matrix.makeTranslation(hitPos.x, hitPos.y, hitPos.z);
+    reticle.visible = hitValid && trackingOK;
+    if (mode === 'scan' && hitValid) { enterMode('trace'); if (navigator.vibrate) navigator.vibrate(30); }
+    if (mode === 'scan' && !scanHinted && performance.now() - scanStart > 8000) {
+      scanHinted = true;
+      setStatus('Still looking… Plain floors are hard for AR: crouch a little, move slowly, or put a rug / newspaper / shoes in view.');
+    }
+  }
+
+  // keep the track glued to the real world: follow the ARCore anchor as it refines
+  if (anchor && frame.trackedAnchors && frame.trackedAnchors.has(anchor)) {
+    const ap = frame.getPose(anchor.anchorSpace, refSpace);
+    if (ap) { trackRoot.matrix.fromArray(ap.transform.matrix); trackRoot.matrixWorldNeedsUpdate = true; }
+  }
+}
+
+function doBuild(frame) {
+  pendingBuild = false;
+  if (tracePts.length < 4) return;
+  const ys = tracePts.map(p => p.y).sort((a, b) => a - b), y = ys[ys.length >> 1];
+  const c = new THREE.Vector3(); tracePts.forEach(p => c.add(p)); c.divideScalar(tracePts.length); c.y = y;
+  const local = tracePts.map(p => new THREE.Vector3(p.x - c.x, 0, p.z - c.z));
+  clearTrack();
+  if (!buildTrack(local)) { toast('Trace a bigger loop'); return; }
+  trackRoot.matrix.makeTranslation(c.x, c.y, c.z); trackRoot.matrixWorldNeedsUpdate = true;
+  if (frame && frame.createAnchor) {
+    frame.createAnchor(new XRRigidTransform({ x: c.x, y: c.y, z: c.z }), refSpace)
+      .then(a => { anchor = a; $('chipAnchor').hidden = false; })
+      .catch(() => {});
+  }
+  tracePts = []; updateTraceVisual();
+  enterMode('race');
+}
+
+/* ---------------------------------------------------------- preview mode (no AR) */
+let previewGround = null, chaseCam = false;
+const orbit = { theta: .8, phi: 1.0, r: 5, drag: false, lx: 0, ly: 0, idle: 0 };
+function buildPreviewTrack() {
+  // simulate a real hand trace: wobbly, ends ~30 cm off the start and overshoots past it
+  const pts = [], n = 70, a = Math.random() * 6, b = Math.random() * 6;
+  for (let i = 0; i <= n + 8; i++) {
+    const th = i / n * Math.PI * 2, miss = i > n * .85 ? (i - n * .85) / (n * .15) * .3 : 0;
+    const r = 1.5 + .45 * Math.sin(2 * th + a) + .25 * Math.cos(3 * th + b) + miss;
+    pts.push(new THREE.Vector3(Math.cos(th) * r * 1.35 + (Math.random() - .5) * .06, 0, Math.sin(th) * r + (Math.random() - .5) * .06));
+  }
+  clearTrack(); buildTrack(pts);
+  trackRoot.matrix.identity(); trackRoot.matrixWorldNeedsUpdate = true;
+  orbit.r = T.ext * 1.9 / Math.min(1, camera.aspect * 1.3);   // pull back on tall phone screens
+  enterMode('race');
+}
+$('btnPreview').onclick = () => {
+  initAudio(); if (audio) audio.ctx.resume();
+  isAR = false; scene.background = new THREE.Color(0xd8e0ea); scene.fog = new THREE.Fog(0xd8e0ea, 8, 30);
+  previewGround = new THREE.Mesh(new THREE.CircleGeometry(40, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xbfc7d1, roughness: 1 }));
+  previewGround.receiveShadow = true; scene.add(previewGround);
+  $('chipTrack').hidden = true; $('btnCam').hidden = false; $('btnRetrace').textContent = 'NEW TRACK';
+  buildPreviewTrack();
+};
+$('btnCam').onclick = () => { chaseCam = !chaseCam; $('btnCam').classList.toggle('on', chaseCam); };
+const cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', e => { orbit.drag = true; orbit.lx = e.clientX; orbit.ly = e.clientY; });
+addEventListener('pointerup', () => orbit.drag = false);
+addEventListener('pointermove', e => {
+  if (!orbit.drag || isAR) return;
+  orbit.theta += (e.clientX - orbit.lx) * .008; orbit.phi = THREE.MathUtils.clamp(orbit.phi - (e.clientY - orbit.ly) * .006, .25, 1.45);
+  orbit.lx = e.clientX; orbit.ly = e.clientY; orbit.idle = 0;
+});
+cvs.addEventListener('wheel', e => { orbit.r = THREE.MathUtils.clamp(orbit.r * (1 + e.deltaY * .001), 1, 20); });
+const keyMap = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+addEventListener('keydown', e => { if (keyMap[e.code]) input[keyMap[e.code]] = true; });
+addEventListener('keyup', e => { if (keyMap[e.code]) input[keyMap[e.code]] = false; });
+const _cp = new THREE.Vector3(), _cf = new THREE.Vector3();
+function updatePreviewCam(dt) {
+  if (!T) return;
+  if (chaseCam) {
+    T.carRoot.getWorldPosition(_cp); _cf.set(Math.sin(car.yaw), 0, Math.cos(car.yaw));
+    const want = _cp.clone().addScaledVector(_cf, -T.carLen * 4.5); want.y += T.carLen * 2;
+    camera.position.lerp(want, Math.min(1, dt * 5));
+    camera.lookAt(_cp.addScaledVector(_cf, T.carLen * 2));
+    return;
+  }
+  orbit.idle += dt; if (!orbit.drag && orbit.idle > 2) orbit.theta += dt * .08;
+  const c = T.center;
+  camera.position.set(c.x + orbit.r * Math.sin(orbit.phi) * Math.cos(orbit.theta), orbit.r * Math.cos(orbit.phi), c.z + orbit.r * Math.sin(orbit.phi) * Math.sin(orbit.theta));
+  camera.lookAt(c.x, 0, c.z);
+}
+
+/* ---------------------------------------------------------- main loop */
+const clock = new THREE.Clock();
+let hudT = 0;
+renderer.setAnimationLoop((time, frame) => {
+  const dt = Math.min(clock.getDelta(), .05), now = performance.now() / 1000;
+  if (frame && isAR) xrFrame(frame);
+  if (pendingBuild) doBuild(frame);
+
+  if (mode === 'trace') {
+    if (tracing && hitValid && trackingOK) addPoint(hitPos, MIN_SPACING);
+    updateTraceVisual();
+    $('ptCount').textContent = `${tracePts.length} points · ${pathLength(tracePts).toFixed(1)} m`;
+    $('btnBuild').disabled = tracePts.length < 4;
+  }
+  if (reticle.visible) {
+    const pulse = 1 + Math.sin(now * 5) * .08;
+    ring2.scale.setScalar(tracing ? 1.25 : pulse);
+    ringMat.color.set(tracing ? 0x35d0ff : 0xffffff);
+  }
+  updateRace(dt, now);
+  if (!isAR && mode !== 'landing') updatePreviewCam(dt);
+  updateAudio();
+
+  hudT += dt;
+  if (mode === 'race' && T && hudT > .08) {
+    hudT = 0;
+    $('sLap').textContent = Math.max(1, car.lap);
+    $('sTime').textContent = car.lap > 0 && raceState === 'go' ? fmt(now - car.lapStart) : '0.00';
+    $('sBest').textContent = car.best === null ? '–' : fmt(car.best);
+    $('sSpeed').textContent = Math.round(car.speed / T.carLen * 4.5 * 3.6);   // scale-equivalent speed
+  }
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

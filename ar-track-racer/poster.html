@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AR Track Racer Poster</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  :root { --ink: #0b0f17; --accent: #35d0ff; --gas: #2fd27a; --muted: #5b6577; --paper: #ffffff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e9edf3; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .tools { max-width: 210mm; margin: 16px auto; padding: 0 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tools input { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: 10px; border: 1px solid #c5ccd6; font: inherit; }
+  .tools button { padding: 10px 16px; border-radius: 10px; border: 0; background: var(--ink); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: var(--paper); position: relative; overflow: hidden;
+           padding: 18mm 16mm 14mm; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.15); }
+  .band { position: absolute; left: 0; right: 0; height: 12mm; background: repeating-linear-gradient(90deg, #e8352b 0 12mm, #fff 12mm 24mm); }
+  .band.top { top: 0; } .band.bottom { bottom: 0; }
+  .flag { width: 22mm; height: 22mm; border-radius: 6mm; margin-top: 6mm;
+          background: conic-gradient(#fff 0 25%, #111 0 50%, #fff 0 75%, #111 0) 0 0 / 5.5mm 5.5mm; box-shadow: 0 0 0 1.2mm var(--ink); }
+  h1 { font-size: 21mm; line-height: 1; margin: 8mm 0 3mm; letter-spacing: -.02em; }
+  h1 span { color: #0aa6d6; }
+  .tag { font-size: 6mm; color: var(--muted); margin: 0 0 8mm; max-width: 160mm; }
+  .qrbox { padding: 6mm; border-radius: 8mm; border: 1.6mm solid var(--ink); background: #fff; }
+  #qr svg { width: 92mm; height: 92mm; display: block; }
+  .scan { font-size: 11mm; font-weight: 900; margin: 6mm 0 1mm; letter-spacing: .02em; }
+  .url { font-size: 4.2mm; color: var(--muted); margin-bottom: 7mm; word-break: break-all; }
+  .how { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; width: 100%; max-width: 172mm; text-align: left; }
+  .card { border: .8mm solid #d5dbe4; border-radius: 5mm; padding: 4.5mm 5mm; }
+  .card b { display: block; font-size: 5.2mm; margin-bottom: 1.5mm; }
+  .card p { margin: 0; font-size: 4.2mm; line-height: 1.4; color: #2a3340; }
+  .pill { display: inline-block; font-size: 3.4mm; font-weight: 800; padding: .8mm 2.4mm; border-radius: 99mm; margin-left: 1.5mm; vertical-align: middle; }
+  .pill.ar { background: var(--gas); color: #03170c; } .pill.ios { background: var(--accent); color: #04121a; }
+  .modes { margin-top: 6mm; font-size: 4.2mm; color: #2a3340; }
+  .modes strong { color: var(--ink); }
+  .safe { margin-top: 4mm; font-size: 4mm; font-weight: 800; color: #0b7a44; }
+  @media print { html, body { background: #fff; } .tools { display: none; } .sheet { margin: 0; box-shadow: none; } }
+  @media (max-width: 230mm) { .sheet { transform-origin: top center; } }
+</style>
+</head>
+<body>
+  <div class="tools">
+    <input id="url" aria-label="Game link" spellcheck="false">
+    <button id="print">Print / save as PDF</button>
+  </div>
+
+  <main class="sheet">
+    <div class="band top"></div>
+    <div class="flag"></div>
+    <h1>AR Track <span>Racer</span></h1>
+    <p class="tag">Draw a race track on the floor with your phone, then race it in augmented reality.</p>
+    <div class="qrbox"><div id="qr"></div></div>
+    <div class="scan">SCAN TO PLAY</div>
+    <div class="url" id="urlText"></div>
+
+    <section class="how">
+      <div class="card">
+        <b>Android <span class="pill ar">FULL AR</span></b>
+        <p>Opens in Chrome. Tap <strong>Start AR</strong>, point at the floor, hold <strong>TRACE</strong> and walk your track.</p>
+      </div>
+      <div class="card">
+        <b>iPhone <span class="pill ios">FULL AR</span></b>
+        <p>Opens in Safari. Tap <strong>Start AR</strong>, then <strong>Open</strong> on the Apple App Clip card. Nothing is installed.</p>
+      </div>
+    </section>
+
+    <p class="modes"><strong>5 modes:</strong> Time Trial · Elimination · Checkpoint Rush · Survival · Drag Race</p>
+    <p class="safe">No app download · No sign-in · No personal data</p>
+    <div class="band bottom"></div>
+  </main>
+
+<script>
+  var DEFAULT_URL = 'https://hilarious-bunny-aa09ab.netlify.app/';
+  var input = document.getElementById('url');
+  var params = new URLSearchParams(location.search);
+  input.value = params.get('url') || DEFAULT_URL;
+  function draw() {
+    var u = input.value.trim() || DEFAULT_URL;
+    document.getElementById('urlText').textContent = u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (typeof qrcode !== 'function') { document.getElementById('qr').textContent = 'QR library failed to load (needs internet once).'; return; }
+    var qr = qrcode(0, 'M');
+    qr.addData(u); qr.make();
+    document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+  }
+  input.addEventListener('input', draw);
+  document.getElementById('print').onclick = function () { window.print(); };
+  draw();
+</script>
+</body>
+</html>
